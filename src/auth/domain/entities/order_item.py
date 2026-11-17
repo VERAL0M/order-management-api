@@ -27,8 +27,8 @@ class OrderItem:
     def __post_init__(self):
         if self.quantity <= 0:
             raise InvalidOrderItemError("Quantity must be greater than zero.")
-        if self.unit_price < 0:
-            raise InvalidOrderItemError("Unit price cannot be negative.")
+        if self.unit_price <= 0:
+            raise InvalidOrderItemError("The price must be greater than zero.")
 
     @property
     def subtotal(self) -> Decimal:

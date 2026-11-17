@@ -5,7 +5,8 @@ from auth.application.interfaces.request_manager import RequestManager
 from auth.application.interfaces.session_data_gateway import SessionDataGateway
 from auth.application.interfaces.transaction_manager import TransactionManager
 from auth.application.interfaces.user_data_gateway import UserDataGateway
-from auth.domain.entities.order import Order, OrderId, CancelReason
+from auth.domain.entities.order import Order, CancelReason
+from auth.domain.entities.order_item import OrderId
 from auth.domain.entities.session import SessionId
 from auth.domain.entities.user import UserId
 from auth.application.errors import  AuthenticationError, OrderCancelError, OrderFindError
