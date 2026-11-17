@@ -12,15 +12,19 @@ from auth.application.errors import (
     InvalidPassword,
     LogInError,
     LogOutError,
-    SignUpError,
-    VerificationError,
     OrderCancelError,
+    OrderConfirmError,
     OrderFindError,
     OrderRequestError,
-    OrderConfirmError,
-
+    SignUpError,
+    VerificationError,
 )
-from auth.domain.errors import AccessControlError, Error
+from auth.domain.errors import (
+    AccessControlError,
+    EmptyOrderError,
+    Error,
+    InvalidOrderItemError,
+)
 
 
 class HTTPError(Error): ...
@@ -74,4 +78,10 @@ def init_error_handlers(app: FastAPI) -> None:
     )
     app.add_exception_handler(
         OrderConfirmError, partial(validate, status=code.HTTP_409_CONFLICT)
-    )   
+    )
+    app.add_exception_handler(
+        EmptyOrderError, partial(validate, status=code.HTTP_400_BAD_REQUEST)
+    )
+    app.add_exception_handler(
+        InvalidOrderItemError, partial(validate, status=code.HTTP_400_BAD_REQUEST)
+    )
