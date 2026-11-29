@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, ForeignKey, UUID, Table, DateTime, Numeric, Integer
+from sqlalchemy import Column, String, ForeignKey, UUID, Table, DateTime, Numeric, Integer, CheckConstraint
 from sqlalchemy.orm import relationship
 
 from auth.domain.entities.order import Order
@@ -12,8 +12,11 @@ order_item_table = Table(
     Column("id", UUID, primary_key=True),
     Column("order_id", UUID, ForeignKey("orders.id"), nullable=False),
     Column("product_name", String, nullable=False),
-    Column("quantity", Integer, nullable=False),
+    Column("quantity", Integer, nullable=False ),
     Column("unit_price", Numeric(precision=10, scale=2), nullable=False),
+
+    CheckConstraint("quantity > 0", name="check_quantity_positive"),
+    CheckConstraint("unit_price > 0", name="check_unit_price_positive")
 
 )
 
