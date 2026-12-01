@@ -1,90 +1,142 @@
-# Введение
-Проект, реализующий работу с:
-1. Web sessions
-2. RBAC
+# Order Management API
 
-# Проект
-## Технологический стек
-- **Python**: `3.12`
-- **Production**: `alembic`, `dishka`, `fastapi`, `psycopg`, `sqlalchemy[async]`, `gunicorn`, `faststream[rabbit]`
-- **Development**: `isort`, `ruff`, `pre-commit`
+Backend-сервис для управления заказами. Проект расширяет исходное приложение с регистрацией, сессиями пользователей и ролевым доступом (RBAC), добавляя доменную модель заказа, хранение в PostgreSQL и HTTP API.
 
+## Возможности
 
-## API
-<p align="center">
-  <img src="docs/API.png" />
-  <br><em>Handlers</em>
-</p>
+- регистрация и вход пользователей с сессионной авторизацией;
+- создание заказа с одной или несколькими позициями;
+- просмотр списка заказов с фильтром по статусу и пагинацией;
+- просмотр заказа с позициями;
+- отмена нового заказа с указанием причины;
+- подтверждение нового заказа администратором;
+- проверка доступа: пользователь видит свои заказы, администратор — все.
 
-### General
-- '/': Открыт для **всех**
-   - Перенаправляет на Swagger документацию
+## Стек
 
-### Auth (`/auth`)
+- Python 3.12+
+- FastAPI
+- SQLAlchemy и PostgreSQL
+- Alembic
+- Dishka для внедрения зависимостей
+- RabbitMQ и FastStream (в текущей версии используются для отправки писем)
+- pytest
+- Docker Compose
 
-- 'signup' (POST): Открыт для **всех**
-  - Регистрация аккаунта
-- 'login' (POST): Открыт для **всех**
-  - Вход в аккаунт
-- 'logout' (DELETE): Открыт для **всех**
-  - Выход с аккаунта
-- 'verification/{user_id}': Открыт для **всех**
-  - Верификация аккаунта, проходя по ссылке из письма на почте
+## Архитектура
 
-### Hello world (`/hello_world`)
-- 'user' (GET): Открыт для **user**
-  - return: Hello world by user
-- 'admin' (GET): Открыт для **admin**
-  - return: Hello world by admin
+Код разделён на слои:
 
-## Файловая структура
-
-```
-.
-├── conf # конфиги
-├── docs # документация
-└── src
-    └── auth
-        ├── application # логика приложения и интерфейсы
-        ├── domain # модели
-        ├── entrypoint # настройка запуска
-        ├── infrastructure # адаптеры
-        └── presentation # внешнее общение
-
+```text
+HTTP presentation → application interactors → domain → infrastructure → PostgreSQL
 ```
 
-## Описание схем реляционной базы данных
-Использован императивный подход. С помощью `map_imperatively` была смаплена доменная модель в представление базы данных.
+Основная логика заказов находится в `src/auth/domain` и `src/auth/application`. HTTP-обработчики расположены в `src/auth/presentation/http/orders`, а SQLAlchemy-репозиторий и маппинги — в `src/auth/infrastructure`.
 
-## Зависимости
-Приложение разделено на слои:
-1. Domain
-2. Application
-3. Infrastructure
-4. Presentation
+Дополнительные заметки: [`docs/architecture-notes.md`](docs/architecture-notes.md) и [`docs/order-rules.md`](docs/order-rules.md).
 
-<p align="center">
-  <img src="docs/CA.jpg" alt="Correct Dependency with DI" />
-  <br><em>Чистая архитектура, Роберт Мартин</em>
-</p>
+## Статусы и правила заказов
 
-- Соблюден принцип инверсии зависимотей
-- Зависимости доставляются при помощи инъекции зависимостей, используя di-framework Dishka
+- `new` — заказ создан;
+- `confirmed` — заказ подтверждён администратором;
+- `canceled` — заказ отменён.
 
-## Переменные окружения
-Для работы проекта необходимо настроить переменные окружения. В корне проекта подготовлены шаблоны:
-- `.env.example` — используйте для локального запуска сервисов (localhost).
-- `.env.docker.example` — используйте для запуска всего стека через Docker Compose.
+Из `new` заказ можно подтвердить или отменить. Подтверждённый или отменённый заказ повторно изменить нельзя. Заказ должен содержать минимум одну позицию; количество должно быть положительным, цена не может быть отрицательной.
 
-Скопируйте нужный шаблон в соответствующий файл (`.env` или `.env.docker`) и заполните актуальные значения перед запуском.
+## HTTP API
 
-## Как запустить
-1. Склонируй проект
-2. Заполни переменные окружения
-3. Подними проект ``docker compose up --build``
-4. Проведи миграции. Либо напрямую в контейнере, либо ``make migrate`` в терминале
-5. Создай очередь в RabbitMQ под названием, которое установил в переменные окружения(RABBITMQ_EMAIL_SENDER_QUEUE)
+Swagger UI доступен по адресу `/docs` после запуска приложения.
 
-## Полезные материалы
-1. Web sessions - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
-2. OAuth2 - https://auth0.com/docs и https://oauth.net/
+| Метод | Путь | Назначение |
+|---|---|---|
+| `POST` | `/auth/signup` | Регистрация |
+| `POST` | `/auth/login` | Вход и получение сессии |
+| `DELETE` | `/auth/logout` | Завершение сессии |
+| `POST` | `/orders/` | Создать заказ |
+| `GET` | `/orders/` | Список заказов |
+| `GET` | `/orders/{order_id}` | Получить заказ |
+| `POST` | `/orders/{order_id}/cancel` | Отменить заказ |
+| `POST` | `/orders/{order_id}/confirm` | Подтвердить заказ (admin) |
+
+Для создания заказа передайте позиции в JSON-теле:
+
+```json
+{
+  "items": [
+    {
+      "product_name": "Keyboard",
+      "quantity": 2,
+      "unit_price": "49.90"
+    }
+  ]
+}
+```
+
+Список можно фильтровать query-параметрами `status`, `limit` и `offset`, например: `/orders/?status=new&limit=20&offset=0`. При отмене `cancel_reason` передаётся как query-параметр: `/orders/{order_id}/cancel?cancel_reason=changed%20my%20mind`.
+
+Защищённые маршруты требуют действующую сессию. Сначала зарегистрируйтесь и войдите, затем используйте cookie сессии для запросов к заказам.
+
+## Запуск через Docker Compose
+### После настройки файла окружения, весь стек (БД, брокер и API) поднимается одной командой: docker compose --env-file .env.docker up --build
+
+1. Установите Docker Desktop и `uv`.
+2. Создайте локальный файл окружения из шаблона и заполните параметры:
+
+   ```powershell
+   Copy-Item .env.docker.example .env.docker
+   ```
+
+   В `.env.docker` заполните параметры PostgreSQL, RabbitMQ, порт API и время жизни сессии. Не публикуйте файл с секретами.
+
+3. Поднимите PostgreSQL, RabbitMQ и API:
+
+   ```powershell
+   docker compose --env-file .env.docker up --build
+   ```
+
+4. В отдельном терминале примените миграции:
+
+   ```powershell
+   docker compose --env-file .env.docker run --rm backend alembic upgrade head
+   ```
+
+5. Откройте Swagger: `http://localhost:<BACKEND_PORT>/docs`.
+
+Для локальной разработки скопируйте `.env.example` в `.env`, укажите доступы к локальным сервисам и установите зависимости:
+
+```powershell
+uv sync --all-groups
+uv run alembic upgrade head
+uv run gunicorn -c conf/gunicorn.conf.py 'auth.run:make_app()' --reload
+```
+
+## Тесты
+
+Установите группы зависимостей проекта и запустите весь набор:
+
+```powershell
+uv sync --all-groups
+uv run pytest tests/ --cov=auth --cov-report=term-missing -n auto
+```
+
+Один файл или конкретный тест:
+
+```powershell
+uv run pytest tests/unit/domain/test_order.py
+uv run pytest tests/unit/domain/test_order.py::test_order_total_amount
+```
+
+Текущие тесты покрывают правила домена заказов и исходные сценарии авторизации. Интеграционные тесты репозитория и полноценное API-покрытие находятся в разработке.
+
+## Миграции
+
+Миграции Alembic расположены в `src/auth/infrastructure/persistence_sqla/alembic/versions`.
+
+```powershell
+uv run alembic upgrade head
+uv run alembic downgrade -1
+```
+
+## Исходный проект
+
+Проект основан на [`auth_session`](https://github.com/pavelepanov/auth_session). В этой версии поверх базовой авторизации добавлены доменная модель заказов, сценарии приложения, SQLAlchemy-репозиторий, миграции и HTTP API заказов.
