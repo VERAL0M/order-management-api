@@ -44,6 +44,7 @@ HTTP presentation → application interactors → domain → infrastructure → 
 Из `new` заказ можно подтвердить или отменить. Подтверждённый или отменённый заказ повторно изменить нельзя. Заказ должен содержать минимум одну позицию; количество должно быть положительным, цена не может быть отрицательной.
 
 ## HTTP API
+<img width="1509" height="887" alt="image" src="https://github.com/user-attachments/assets/cdb149ae-1788-4e4c-b272-7348ba613ce1" />
 
 Swagger UI доступен по адресу `/docs` после запуска приложения.
 
